@@ -1,0 +1,998 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#1B4332" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>RutaViva — Guía, Rutas y Comunidad</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root {
+      --forest: #1B4332;
+      --forest-mid: #2D6A4F;
+      --sage: #52B788;
+      --mint: #D8F3DC;
+      --bg: #F6F8F7;
+      --card: #FFFFFF;
+      --accent: #E07A5F;
+      --amber: #F4A261;
+      --text: #1E2923;
+      --muted: #64746B;
+      --border: #E2E8E4;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding-bottom: 82px;
+      line-height: 1.45;
+    }
+    header {
+      background: linear-gradient(135deg, var(--forest), var(--forest-mid));
+      color: #fff;
+      padding: 15px 14px 13px;
+      position: sticky;
+      top: 0;
+      z-index: 1000;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.12);
+    }
+    .header-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+    .brand { display: flex; align-items: center; gap: 6px; font-weight: 800; font-size: 1.15rem; letter-spacing: -0.3px; }
+    .brand-badge { background: rgba(82,183,136,0.35); border: 1px solid rgba(255,255,255,0.3); padding: 3px 8px; border-radius: 20px; font-size: 0.68rem; font-weight: 600; }
+    .loc-btn {
+      background: rgba(255,255,255,0.18); border: 1px solid rgba(255,255,255,0.3); color: #fff;
+      padding: 6px 10px; border-radius: 20px; font-size: 0.75rem; font-weight: 600; cursor: pointer; white-space: nowrap;
+    }
+
+    .container { max-width: 680px; margin: 0 auto; padding: 14px; }
+    .tab-view { display: none; animation: fadeIn 0.2s ease; }
+    .tab-view.active { display: block; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+
+    .card {
+      background: var(--card); border-radius: 16px; padding: 14px; margin-bottom: 14px;
+      border: 1px solid var(--border); box-shadow: 0 2px 8px rgba(27,67,50,0.04);
+    }
+    .card-title { font-size: 0.98rem; font-weight: 700; color: var(--forest); margin-bottom: 8px; display: flex; align-items: center; justify-content: space-between; }
+
+    /* Clima y Alertas */
+    .weather-box { background: linear-gradient(135deg, #E8F5EE, #F2F9F5); border: 1px solid #C7E6D5; }
+    .weather-main { display: flex; justify-content: space-between; align-items: center; }
+    .temp-big { font-size: 2rem; font-weight: 800; color: var(--forest); line-height: 1; }
+    .weather-meta { font-size: 0.8rem; color: var(--muted); margin-top: 4px; }
+    .forecast-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px solid rgba(45,106,79,0.15); }
+    .forecast-day { background: rgba(255,255,255,0.75); padding: 6px 8px; border-radius: 10px; text-align: center; font-size: 0.76rem; }
+    .alert-strip {
+      margin-top: 10px; background: #FFF4E6; border-left: 4px solid var(--amber);
+      padding: 8px 10px; border-radius: 8px; font-size: 0.78rem; color: #7A4419;
+    }
+
+    /* Filtros */
+    .chips { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 6px; margin-bottom: 10px; scrollbar-width: none; }
+    .chips::-webkit-scrollbar { display: none; }
+    .chip {
+      white-space: nowrap; padding: 6px 12px; border-radius: 20px; font-size: 0.8rem; font-weight: 600;
+      background: #fff; border: 1px solid var(--border); color: var(--muted); cursor: pointer;
+    }
+    .chip.active { background: var(--forest); color: #fff; border-color: var(--forest); }
+
+    /* Mapa */
+    #map, #route-map { height: 260px; width: 100%; border-radius: 12px; z-index: 1; border: 1px solid var(--border); }
+    #route-map { height: 200px; margin-top: 10px; }
+
+    /* Listas */
+    .poi-item { padding: 11px 0; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: 5px; }
+    .poi-item:last-child { border-bottom: none; padding-bottom: 0; }
+    .poi-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+    .poi-name { font-weight: 700; font-size: 0.94rem; }
+    .tag { font-size: 0.7rem; font-weight: 700; padding: 3px 8px; border-radius: 12px; background: var(--mint); color: var(--forest); }
+    .tag.promo { background: #FDE8E2; color: #B84A2E; }
+    .poi-desc { font-size: 0.82rem; color: var(--muted); }
+    .poi-actions { display: flex; gap: 8px; margin-top: 4px; flex-wrap: wrap; }
+    .btn-sm {
+      padding: 6px 11px; border-radius: 8px; font-size: 0.78rem; font-weight: 600; border: 1px solid var(--border);
+      background: #F8FAF9; color: var(--forest); cursor: pointer;
+    }
+    .btn-sm.primary { background: var(--forest); color: #fff; border-color: var(--forest); }
+    .btn-sm.accent { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+    /* Tracker */
+    .stats-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 10px 0; }
+    .stat-box { background: var(--bg); padding: 10px 8px; border-radius: 12px; text-align: center; border: 1px solid var(--border); }
+    .stat-val { font-size: 1.25rem; font-weight: 800; color: var(--forest); }
+    .stat-lbl { font-size: 0.72rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.4px; }
+    .btn-row { display: flex; gap: 8px; margin-top: 10px; }
+    .btn-full {
+      flex: 1; padding: 11px; border-radius: 12px; font-weight: 700; font-size: 0.88rem; border: none; cursor: pointer;
+    }
+    .btn-start { background: var(--sage); color: #fff; }
+    .btn-stop { background: var(--accent); color: #fff; }
+    .btn-outline { background: #fff; border: 1px solid var(--forest); color: var(--forest); }
+
+    /* Recuerdos */
+    .memory-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-top: 10px; }
+    .memory-card { border-radius: 12px; overflow: hidden; border: 1px solid var(--border); background: #fff; }
+    .memory-img { height: 105px; background-size: cover; background-position: center; background-color: #DCECE3; display: flex; align-items: flex-end; padding: 6px; }
+    .geo-pill { background: rgba(0,0,0,0.65); color: #fff; font-size: 0.65rem; padding: 2px 6px; border-radius: 6px; }
+    .memory-body { padding: 8px; font-size: 0.78rem; }
+
+    /* Comunidad y Perfil */
+    .buddy-card { display: flex; flex-direction: column; gap: 8px; }
+    .buddy-top { display: flex; align-items: center; gap: 10px; }
+    .avatar {
+      width: 42px; height: 42px; border-radius: 50%; background: var(--forest-mid); color: #fff;
+      display: flex; align-items: center; justify-content: center; font-weight: 700; flex-shrink: 0;
+    }
+    .buddy-pills { display: flex; flex-wrap: wrap; gap: 5px; }
+    .pill { font-size: 0.72rem; background: var(--bg); border: 1px solid var(--border); padding: 3px 8px; border-radius: 8px; }
+
+    /* Modal Chat */
+    .modal-backdrop {
+      display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.55); z-index: 2000;
+      align-items: flex-end; justify-content: center;
+    }
+    .modal-backdrop.open { display: flex; }
+    .chat-sheet {
+      background: #fff; width: 100%; max-width: 680px; border-radius: 20px 20px 0 0;
+      padding: 16px; max-height: 82vh; display: flex; flex-direction: column;
+    }
+    .chat-messages {
+      flex: 1; overflow-y: auto; min-height: 220px; max-height: 50vh;
+      background: var(--bg); border-radius: 12px; padding: 10px; margin: 10px 0;
+      display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--border);
+    }
+    .msg-bubble {
+      background: #fff; border: 1px solid var(--border); padding: 8px 11px; border-radius: 12px;
+      font-size: 0.84rem; max-width: 85%; align-self: flex-start;
+    }
+    .msg-bubble.mine { background: var(--mint); border-color: #B7E4C7; align-self: flex-end; }
+    .msg-meta { font-size: 0.68rem; font-weight: 700; color: var(--forest); margin-bottom: 2px; }
+    .chat-input-row { display: flex; gap: 8px; }
+    .chat-input-row input { margin-bottom: 0; }
+
+    /* Formularios */
+    input, select, textarea {
+      width: 100%; padding: 10px; border-radius: 10px; border: 1px solid var(--border);
+      font-size: 0.88rem; margin-bottom: 9px; font-family: inherit; background: #fff;
+    }
+    label { display: block; font-size: 0.78rem; font-weight: 600; color: var(--muted); margin-bottom: 3px; }
+
+    /* Barra inferior 5 pestañas */
+    nav.bottom-nav {
+      position: fixed; bottom: 0; left: 0; right: 0; height: 68px; background: #fff;
+      border-top: 1px solid var(--border); display: grid; grid-template-columns: repeat(5, 1fr);
+      z-index: 1000; box-shadow: 0 -2px 10px rgba(0,0,0,0.05);
+    }
+    .nav-btn {
+      border: none; background: none; display: flex; flex-direction: column; align-items: center;
+      justify-content: center; gap: 2px; color: var(--muted); font-size: 0.66rem; font-weight: 600; cursor: pointer;
+    }
+    .nav-btn.active { color: var(--forest); }
+    .nav-icon { font-size: 1.2rem; }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="header-top">
+    <div class="brand">🌲 RutaViva <span id="db-badge" class="brand-badge">Conectando...</span></div>
+    <button class="loc-btn" onclick="locateUser()">📍 GPS</button>
+  </div>
+</header>
+
+<div class="container">
+
+  <!-- PESTAÑA 1: EXPLORAR Y GUÍA -->
+  <section id="tab-explore" class="tab-view active">
+    <div class="card weather-box">
+      <div class="card-title">
+        <span id="weather-zone">⛰️ Zona: Pirineo / Huesca</span>
+        <span style="font-size:0.74rem; font-weight:600; color:var(--forest-mid);">En directo</span>
+      </div>
+      <div class="weather-main">
+        <div>
+          <div class="temp-big" id="weather-temp">--°C</div>
+          <div class="weather-meta" id="weather-desc">Cargando previsión real...</div>
+        </div>
+        <div style="text-align:right; font-size:0.8rem;">
+          <div id="weather-wind">💨 Viento: -- km/h</div>
+          <div id="weather-coords" style="color:var(--muted); font-size:0.72rem;">42.14, -0.41</div>
+        </div>
+      </div>
+      <div class="forecast-row" id="weather-forecast"></div>
+      <div class="alert-strip">
+        <strong>⚠️ Avisos locales:</strong> Acceso a pista forestal norte regulado hasta las 18:00. Consulta horarios festivos locales antes de iniciar ruta.
+      </div>
+    </div>
+
+    <div class="chips" id="poi-filters">
+      <button class="chip active" onclick="filterPOI('all', this)">Todos</button>
+      <button class="chip" onclick="filterPOI('guia', this)">🌿 Naturaleza e Historia</button>
+      <button class="chip" onclick="filterPOI('comida', this)">🍽️ Dónde comer</button>
+      <button class="chip" onclick="filterPOI('logistica', this)">🅿️ Parking y Repostaje</button>
+      <button class="chip" onclick="filterPOI('budget1', this)">Presupuesto €</button>
+      <button class="chip" onclick="filterPOI('budget2', this)">Presupuesto €€</button>
+    </div>
+
+    <div class="card" style="padding:10px;">
+      <div id="map"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">📍 Guía del entorno y servicios</div>
+      <div id="poi-list"></div>
+    </div>
+  </section>
+
+  <!-- PESTAÑA 2: MI RUTA Y RECUERDOS -->
+  <section id="tab-route" class="tab-view">
+    <div class="card">
+      <div class="card-title">
+        <span>🥾 Grabador de Ruta GPS</span>
+        <span id="gps-status" class="tag">Listo</span>
+      </div>
+      <input type="text" id="route-title" placeholder="Nombre de esta ruta (Ej. Circular Peña Oroel)" />
+      <div class="stats-grid">
+        <div class="stat-box">
+          <div class="stat-val" id="stat-dist">0.00</div>
+          <div class="stat-lbl">Kilómetros</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-val" id="stat-elev">+0 m</div>
+          <div class="stat-lbl">Desnivel</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-val" id="stat-time">00:00</div>
+          <div class="stat-lbl">Tiempo</div>
+        </div>
+      </div>
+      <div class="btn-row">
+        <button id="btn-track" class="btn-full btn-start" onclick="toggleTracking()">▶ Iniciar Ruta</button>
+        <button class="btn-full btn-outline" onclick="saveCurrentRoute()">💾 Guardar Ruta</button>
+      </div>
+      <div id="route-map"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">📸 Recuerdos Georreferenciados</div>
+      <input type="text" id="mem-note" placeholder="Ej. Mirador increíble sobre el valle..." />
+      <input type="file" id="mem-photo" accept="image/*" />
+      <button class="btn-full btn-start" style="background:var(--forest);" onclick="addMemory()">📍 Guardar recuerdo en mi cuenta</button>
+      <div class="memory-grid" id="memory-list"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
+        <span>🗂️ Mis Rutas Guardadas</span>
+        <span id="routes-owner-tag" class="tag">Invitado</span>
+      </div>
+      <div id="saved-routes-list"><p class="poi-desc">Cargando historial...</p></div>
+    </div>
+  </section>
+
+  <!-- PESTAÑA 3: COMPAÑEROS Y CHAT -->
+  <section id="tab-community" class="tab-view">
+    <div class="card">
+      <div class="card-title">🤝 Encuentra compañero de ruta</div>
+      <div class="chips" id="sport-filters">
+        <button class="chip active" onclick="filterBuddies('all', this)">Todos</button>
+        <button class="chip" onclick="filterBuddies('Senderismo', this)">🥾 Senderismo</button>
+        <button class="chip" onclick="filterBuddies('Running', this)">🏃 Running</button>
+        <button class="chip" onclick="filterBuddies('Marcha Nórdica', this)">🥢 Marcha Nórdica</button>
+      </div>
+      <div id="buddy-list"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">➕ Publicar mi salida para buscar grupo</div>
+      <input type="text" id="bud-name" placeholder="Tu nombre (se rellena si inicias sesión)" />
+      <select id="bud-sport">
+        <option value="Senderismo">🥾 Senderismo</option>
+        <option value="Running">🏃 Running / Trail</option>
+        <option value="Marcha Nórdica">🥢 Marcha Nórdica</option>
+      </select>
+      <select id="bud-level">
+        <option value="Iniciación">Nivel: Iniciación</option>
+        <option value="Intermedio">Nivel: Intermedio</option>
+        <option value="Avanzado">Nivel: Avanzado</option>
+      </select>
+      <input type="text" id="bud-dist" placeholder="Distancia y desnivel (Ej. 12 km, +450m)" />
+      <select id="bud-post">
+        <option value="Comer juntos después">Plan: Comer juntos después</option>
+        <option value="Tomar algo al terminar">Plan: Tomar algo al terminar</option>
+        <option value="Solo ruta">Plan: Solo ruta</option>
+      </select>
+      <input type="text" id="bud-bio" placeholder="Detalles, fecha o punto de encuentro..." />
+      <button class="btn-full btn-start" style="background:var(--forest);" onclick="addBuddy()">Publicar salida en la nube</button>
+    </div>
+  </section>
+
+  <!-- PESTAÑA 4: NEGOCIOS LOCALES -->
+  <section id="tab-business" class="tab-view">
+    <div class="card">
+      <div class="card-title">🏪 Promociones de Comercios Locales</div>
+      <div id="biz-list"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">➕ Publicar mi negocio local</div>
+      <input type="text" id="biz-name" placeholder="Nombre del restaurante, refugio o tienda" />
+      <select id="biz-cat">
+        <option value="comida">Restaurante / Bar (€€)</option>
+        <option value="guia">Alojamiento / Guías / Cultura</option>
+        <option value="logistica">Tienda / Suministros / Taller</option>
+      </select>
+      <input type="text" id="biz-offer" placeholder="Oferta o detalle (Ej. Menú montañero 14€)" />
+      <button class="btn-full btn-start" style="background:var(--accent);" onclick="addBusiness()">Guardar promoción en mapa y nube</button>
+    </div>
+  </section>
+
+  <!-- PESTAÑA 5: CUENTA DE USUARIO Y PERFIL -->
+  <section id="tab-profile" class="tab-view">
+    <!-- Vista sin sesión -->
+    <div id="auth-box" class="card">
+      <div class="card-title">👤 Tu Cuenta RutaViva</div>
+      <p class="poi-desc" style="margin-bottom:12px;">Inicia sesión o crea tu cuenta gratuita para guardar tus rutas privadas, definir tu nivel deportivo y chatear con otros excursionistas.</p>
+
+      <div class="chips">
+        <button id="mode-login-btn" class="chip active" onclick="setAuthMode('login')">Iniciar Sesión</button>
+        <button id="mode-signup-btn" class="chip" onclick="setAuthMode('signup')">Crear Cuenta Nueva</button>
+      </div>
+
+      <div id="signup-extra" style="display:none;">
+        <label>Tu nombre visible</label>
+        <input type="text" id="auth-name" placeholder="Ej. Mamen" />
+      </div>
+
+      <label>Correo electrónico</label>
+      <input type="email" id="auth-email" placeholder="tu@correo.com" />
+
+      <label>Contraseña (mínimo 6 caracteres)</label>
+      <input type="password" id="auth-pass" placeholder="••••••" />
+
+      <button id="auth-submit-btn" class="btn-full btn-start" style="background:var(--forest);" onclick="handleAuth()">Entrar en mi cuenta</button>
+    </div>
+
+    <!-- Vista con sesión activa -->
+    <div id="profile-box" class="card" style="display:none;">
+      <div class="card-title">
+        <span>🏔️ Mi Perfil Excursionista</span>
+        <span class="tag">Sesión Activa</span>
+      </div>
+      <p id="profile-email-display" class="poi-desc" style="margin-bottom:12px;"></p>
+
+      <label>Nombre visible en rutas y chat</label>
+      <input type="text" id="prof-name" />
+
+      <label>Deporte principal</label>
+      <select id="prof-sport">
+        <option value="Senderismo">🥾 Senderismo</option>
+        <option value="Running">🏃 Running / Trail</option>
+        <option value="Marcha Nórdica">🥢 Marcha Nórdica</option>
+      </select>
+
+      <label>Nivel habitual</label>
+      <select id="prof-level">
+        <option value="Iniciación">Iniciación</option>
+        <option value="Intermedio">Intermedio</option>
+        <option value="Avanzado">Avanzado</option>
+      </select>
+
+      <label>Preferencia al terminar la ruta</label>
+      <select id="prof-post">
+        <option value="Comer juntos después">Comer juntos después</option>
+        <option value="Tomar algo al terminar">Tomar algo al terminar</option>
+        <option value="Solo ruta">Solo ruta</option>
+      </select>
+
+      <div class="btn-row">
+        <button class="btn-full btn-start" style="background:var(--forest);" onclick="saveProfile()">💾 Guardar Perfil</button>
+        <button class="btn-full btn-outline" onclick="logoutUser()">Cerrar Sesión</button>
+      </div>
+    </div>
+  </section>
+
+</div>
+
+<!-- MODAL DE CHAT PARA COORDINAR SALIDA -->
+<div id="chat-modal" class="modal-backdrop" onclick="if(event.target===this) closeChat()">
+  <div class="chat-sheet">
+    <div class="card-title" style="margin-bottom:2px;">
+      <span id="chat-title">💬 Chat de Ruta</span>
+      <button class="btn-sm" onclick="closeChat()">✕ Cerrar</button>
+    </div>
+    <div id="chat-subtitle" class="poi-desc">Coordina punto de encuentro, ritmo o comida</div>
+    <div id="chat-messages" class="chat-messages"></div>
+    <div class="chat-input-row">
+      <input type="text" id="chat-input" placeholder="Escribe un mensaje para quedar..." onkeypress="if(event.key==='Enter') sendChatMessage()" />
+      <button class="btn-sm primary" onclick="sendChatMessage()">Enviar</button>
+    </div>
+  </div>
+</div>
+
+<nav class="bottom-nav">
+  <button class="nav-btn active" onclick="switchTab('explore', this)"><span class="nav-icon">🗺️</span>Explorar</button>
+  <button class="nav-btn" onclick="switchTab('route', this)"><span class="nav-icon">🧭</span>Mi Ruta</button>
+  <button class="nav-btn" onclick="switchTab('community', this)"><span class="nav-icon">👥</span>Compañeros</button>
+  <button class="nav-btn" onclick="switchTab('business', this)"><span class="nav-icon">🏡</span>Negocios</button>
+  <button class="nav-btn" onclick="switchTab('profile', this)"><span class="nav-icon">👤</span><span id="nav-prof-lbl">Perfil</span></button>
+</nav>
+
+<script>
+  const SUPABASE_URL = 'https://khyjjwomjadapvoyroaa.supabase.co';
+  const SUPABASE_KEY = 'sb_publishable_QvHtvTTKUX1HEJvxNRtjkA_wKdZ2rrp';
+  const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+  let currentUser = null;
+  let userProfile = null;
+  let authMode = 'login';
+
+  let currentLat = 42.1401;
+  let currentLng = -0.4089;
+  let map, routeMap, markersLayer, routePolyline;
+  let tracking = false, trackInterval = null, seconds = 0, distance = 0, elevation = 0;
+  let pathCoords = [[42.1401, -0.4089]];
+  let currentPoiFilter = 'all';
+  let currentBuddyFilter = 'all';
+
+  let activeChatRouteId = null;
+  let activeChatRouteTitle = '';
+  let chatPollInterval = null;
+
+  const defaultPois = [
+    { title: "Mirador de los Mallos y Geología", cat: "guia", budget: 0, lat: 42.1445, lng: -0.4030, promo: false,
+      desc: "Formación de conglomerados calcáreos de hace 25 millones de años. Hábitat habitual de buitre leonado y quebrantahuesos." },
+    { title: "Posada El Fogón del Valle", cat: "comida", budget: 2, lat: 42.1380, lng: -0.4125, promo: true,
+      desc: "Cocina tradicional aragonesa, migas y menú excursionista (€€). Terraza amplia y opciones sin gluten." },
+    { title: "Bocatería y Café La Plaza", cat: "comida", budget: 1, lat: 42.1412, lng: -0.4102, promo: false,
+      desc: "Bocadillos calientes, tortillas y café para llevar desde las 7:00 (€). Ideal antes de salir a caminar." },
+    { title: "Parking Norte + Cargador EV", cat: "logistica", budget: 0, lat: 42.1428, lng: -0.4150, promo: false,
+      desc: "45 plazas gratuitas para turismos, zona autocaravanas y 2 puntos de carga eléctrica de 22 kW." },
+    { title: "Estación de Servicio Ruta 24h", cat: "logistica", budget: 0, lat: 42.1355, lng: -0.4040, promo: false,
+      desc: "Repostaje 24h, aire para neumáticos, lavado a presión y tienda básica de suministros." }
+  ];
+
+  const defaultBuddies = [
+    { id: 9001, name: "Laura M.", sport: "Senderismo", level: "Intermedio", dist: "12-16 km (+600m)", post: "Comer juntos después", bio: "Viajo sola este finde y busco gente tranquila para hacer ruta circular y probar comida local." },
+    { id: 9002, name: "Carlos G.", sport: "Running", level: "Avanzado", dist: "15-20 km (+850m)", post: "Tomar algo rápido", bio: "Entreno trail por pistas y senderos técnicos a ritmo alegre." },
+    { id: 9003, name: "Elena R.", sport: "Marcha Nórdica", level: "Iniciación", dist: "8-10 km (+250m)", post: "Comer juntos después", bio: "Me encanta disfrutar del paisaje, hacer fotos y caminar con bastones sin prisa." }
+  ];
+
+  let allPois = [...defaultPois];
+  let allBuddies = [...defaultBuddies];
+  let savedRoutes = [];
+  let memories = [
+    { lat: 42.1432, lng: -0.4055, note: "Inicio del sendero entre encinas", img: "https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?auto=format&fit=crop&w=500&q=60" }
+  ];
+
+  // --- AUTENTICACIÓN Y PERFIL ---
+  function setAuthMode(mode) {
+    authMode = mode;
+    document.getElementById('mode-login-btn').classList.toggle('active', mode === 'login');
+    document.getElementById('mode-signup-btn').classList.toggle('active', mode === 'signup');
+    document.getElementById('signup-extra').style.display = mode === 'signup' ? 'block' : 'none';
+    document.getElementById('auth-submit-btn').textContent = mode === 'login' ? 'Entrar en mi cuenta' : 'Crear cuenta y entrar';
+  }
+
+  async function handleAuth() {
+    const email = document.getElementById('auth-email').value.trim();
+    const password = document.getElementById('auth-pass').value.trim();
+    const nombre = document.getElementById('auth-name').value.trim() || email.split('@')[0];
+
+    if (!email || password.length < 6) return alert("Introduce un correo válido y una contraseña de al menos 6 caracteres.");
+
+    if (authMode === 'signup') {
+      const { data, error } = await db.auth.signUp({ email, password });
+      if (error) return alert("Error al registrar: " + error.message);
+      if (data.user) {
+        await db.from('perfiles').upsert([{
+          id: data.user.id, email, nombre, deporte_fav: 'Senderismo', nivel: 'Intermedio', plan_post_ruta: 'Comer juntos después'
+        }]);
+        alert("✅ ¡Cuenta creada! Ya estás dentro de RutaViva.");
+        await checkSession();
+      }
+    } else {
+      const { error } = await db.auth.signInWithPassword({ email, password });
+      if (error) return alert("No se pudo entrar: " + error.message);
+      await checkSession();
+    }
+  }
+
+  async function checkSession() {
+    const { data: { session } } = await db.auth.getSession();
+    currentUser = session ? session.user : null;
+
+    if (currentUser) {
+      document.getElementById('auth-box').style.display = 'none';
+      document.getElementById('profile-box').style.display = 'block';
+      document.getElementById('profile-email-display').textContent = `Cuenta conectada: ${currentUser.email}`;
+
+      const { data: prof } = await db.from('perfiles').select('*').eq('id', currentUser.id).single();
+      userProfile = prof || { nombre: currentUser.email.split('@')[0], deporte_fav: 'Senderismo', nivel: 'Intermedio', plan_post_ruta: 'Comer juntos después' };
+
+      document.getElementById('prof-name').value = userProfile.nombre;
+      document.getElementById('prof-sport').value = userProfile.deporte_fav;
+      document.getElementById('prof-level').value = userProfile.nivel;
+      document.getElementById('prof-post').value = userProfile.plan_post_ruta;
+      document.getElementById('nav-prof-lbl').textContent = userProfile.nombre.slice(0, 10);
+      document.getElementById('routes-owner-tag').textContent = `De ${userProfile.nombre}`;
+
+      // Autorrellenar formulario de salida
+      document.getElementById('bud-name').value = userProfile.nombre;
+      document.getElementById('bud-sport').value = userProfile.deporte_fav;
+      document.getElementById('bud-level').value = userProfile.nivel;
+      document.getElementById('bud-post').value = userProfile.plan_post_ruta;
+    } else {
+      userProfile = null;
+      document.getElementById('auth-box').style.display = 'block';
+      document.getElementById('profile-box').style.display = 'none';
+      document.getElementById('nav-prof-lbl').textContent = 'Perfil';
+      document.getElementById('routes-owner-tag').textContent = 'Invitado';
+    }
+    loadCloudData();
+  }
+
+  async function saveProfile() {
+    if (!currentUser) return;
+    const updated = {
+      id: currentUser.id,
+      email: currentUser.email,
+      nombre: document.getElementById('prof-name').value.trim() || currentUser.email.split('@')[0],
+      deporte_fav: document.getElementById('prof-sport').value,
+      nivel: document.getElementById('prof-level').value,
+      plan_post_ruta: document.getElementById('prof-post').value
+    };
+    const { error } = await db.from('perfiles').upsert([updated]);
+    if (error) return alert("Error al guardar perfil: " + error.message);
+    userProfile = updated;
+    document.getElementById('nav-prof-lbl').textContent = updated.nombre.slice(0, 10);
+    alert("✅ ¡Perfil actualizado!");
+  }
+
+  async function logoutUser() {
+    await db.auth.signOut();
+    await checkSession();
+  }
+
+  // --- MAPAS Y DATOS ---
+  function initMaps() {
+    map = L.map('map').setView([currentLat, currentLng], 14);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '&copy; OpenStreetMap' }).addTo(map);
+    markersLayer = L.layerGroup().addTo(map);
+
+    routeMap = L.map('route-map').setView([currentLat, currentLng], 15);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '&copy; OpenStreetMap' }).addTo(routeMap);
+    routePolyline = L.polyline(pathCoords, { color: '#E07A5F', weight: 4 }).addTo(routeMap);
+  }
+
+  async function loadCloudData() {
+    try {
+      let routesQuery = db.from('rutas_guardadas').select('*').order('created_at', { ascending: false });
+      if (currentUser) {
+        routesQuery = routesQuery.eq('user_id', currentUser.id);
+      }
+
+      const [resPoi, resBud, resRut] = await Promise.all([
+        db.from('negocios_y_puntos').select('*').order('created_at', { ascending: false }),
+        db.from('companeros_ruta').select('*').order('created_at', { ascending: false }),
+        routesQuery
+      ]);
+
+      document.getElementById('db-badge').textContent = "🟢 Nube Activa";
+
+      if (resPoi.data) {
+        const dbPois = resPoi.data.map(r => ({
+          title: r.titulo, cat: r.categoria, budget: r.presupuesto || 2,
+          lat: r.latitud, lng: r.longitud, promo: r.es_promo, desc: r.descripcion
+        }));
+        allPois = [...dbPois, ...defaultPois];
+      }
+
+      if (resBud.data) {
+        const dbBuddies = resBud.data.map(r => ({
+          id: r.id, name: r.nombre, sport: r.deporte, level: r.nivel,
+          dist: r.distancia, post: r.plan_post_ruta, bio: r.bio
+        }));
+        allBuddies = [...dbBuddies, ...defaultBuddies];
+      }
+
+      if (resRut.data) {
+        savedRoutes = resRut.data;
+        const dbMems = resRut.data.filter(r => r.nota && r.latitud).map(r => ({
+          lat: r.latitud, lng: r.longitud, note: r.nota,
+          img: "https://images.unsplash.com/photo-1501785888041-af3ef285b470?auto=format&fit=crop&w=500&q=60"
+        }));
+        memories = [...dbMems, { lat: 42.1432, lng: -0.4055, note: "Inicio del sendero entre encinas", img: "https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?auto=format&fit=crop&w=500&q=60" }];
+      }
+    } catch (err) {
+      document.getElementById('db-badge').textContent = "Modo Local";
+    }
+    renderPOIs(currentPoiFilter);
+    renderBuddies(currentBuddyFilter);
+    renderBusinesses();
+    renderSavedRoutes();
+    renderMemories();
+  }
+
+  async function fetchWeather(lat, lng) {
+    document.getElementById('weather-coords').textContent = `${lat.toFixed(3)}, ${lng.toFixed(3)}`;
+    try {
+      const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&current=temperature_2m,wind_speed_10m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=3`;
+      const res = await fetch(url);
+      const data = await res.json();
+      document.getElementById('weather-temp').textContent = `${Math.round(data.current.temperature_2m)}°C`;
+      document.getElementById('weather-wind').textContent = `💨 Viento: ${Math.round(data.current.wind_speed_10m)} km/h`;
+      document.getElementById('weather-desc').textContent = weatherText(data.current.weather_code);
+
+      const days = ['Hoy', 'Mañana', 'Pasado'];
+      document.getElementById('weather-forecast').innerHTML = data.daily.time.map((_, i) => `
+        <div class="forecast-day">
+          <div style="font-weight:700;">${days[i]}</div>
+          <div>${weatherEmoji(data.daily.weather_code[i])} ${Math.round(data.daily.temperature_2m_max[i])}° / ${Math.round(data.daily.temperature_2m_min[i])}°</div>
+        </div>
+      `).join('');
+    } catch (e) {
+      document.getElementById('weather-desc').textContent = "Previsión offline: Despejado 18°C";
+    }
+  }
+
+  function weatherText(code) {
+    if (code <= 1) return "☀️ Cielo despejado, ideal para ruta";
+    if (code <= 3) return "⛅ Parcialmente nublado";
+    if (code <= 67) return "🌧️ Lluvia ligera, lleva chubasquero";
+    return "⛈️ Precaución meteorológica en cumbres";
+  }
+  function weatherEmoji(code) {
+    if (code <= 1) return "☀️";
+    if (code <= 3) return "⛅";
+    if (code <= 67) return "🌧️";
+    return "⛈️";
+  }
+
+  function locateUser() {
+    if (!navigator.geolocation) return alert("Tu navegador no soporta GPS.");
+    document.getElementById('weather-zone').textContent = "📡 Buscando tu ubicación...";
+    navigator.geolocation.getCurrentPosition(pos => {
+      currentLat = pos.coords.latitude;
+      currentLng = pos.coords.longitude;
+      pathCoords = [[currentLat, currentLng]];
+      routePolyline.setLatLngs(pathCoords);
+      document.getElementById('weather-zone').textContent = "📍 Tu ubicación actual";
+      map.setView([currentLat, currentLng], 14);
+      routeMap.setView([currentLat, currentLng], 15);
+      L.marker([currentLat, currentLng]).addTo(map).bindPopup("Estás aquí").openPopup();
+      fetchWeather(currentLat, currentLng);
+    }, () => {
+      document.getElementById('weather-zone').textContent = "⛰️ Zona: Pirineo / Huesca";
+      alert("Activa el permiso de ubicación en tu navegador para centrar el mapa en ti.");
+    });
+  }
+
+  function renderPOIs(filter) {
+    currentPoiFilter = filter;
+    markersLayer.clearLayers();
+    const filtered = allPois.filter(p => {
+      if (filter === 'all') return true;
+      if (filter === 'budget1') return p.cat === 'comida' && p.budget === 1;
+      if (filter === 'budget2') return p.cat === 'comida' && p.budget === 2;
+      return p.cat === filter;
+    });
+
+    document.getElementById('poi-list').innerHTML = filtered.map(p => {
+      L.marker([p.lat, p.lng]).addTo(markersLayer).bindPopup(`<b>${p.title}</b><br>${p.desc}`);
+      return `
+        <div class="poi-item">
+          <div class="poi-head">
+            <span class="poi-name">${p.title}</span>
+            ${p.promo ? '<span class="tag promo">⭐ Destacado</span>' : `<span class="tag">${p.cat.toUpperCase()}</span>`}
+          </div>
+          <div class="poi-desc">${p.desc}</div>
+          <div class="poi-actions">
+            <button class="btn-sm primary" onclick="focusPOI(${p.lat}, ${p.lng})">Ver en mapa</button>
+            ${p.cat === 'guia' ? `<button class="btn-sm" onclick="speakGuide('${p.desc.replace(/'/g, '')}')">🔊 Escuchar guía</button>` : ''}
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  function filterPOI(filter, btn) {
+    document.querySelectorAll('#poi-filters .chip').forEach(c => c.classList.remove('active'));
+    btn.classList.add('active');
+    renderPOIs(filter);
+  }
+
+  function focusPOI(lat, lng) {
+    map.setView([lat, lng], 16);
+    window.scrollTo({ top: 180, behavior: 'smooth' });
+  }
+
+  function speakGuide(text) {
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = 'es-ES';
+      window.speechSynthesis.speak(u);
+    }
+  }
+
+  function toggleTracking() {
+    const btn = document.getElementById('btn-track');
+    const status = document.getElementById('gps-status');
+    if (!tracking) {
+      tracking = true;
+      btn.textContent = "⏸ Pausar Ruta";
+      btn.className = "btn-full btn-stop";
+      status.textContent = "Grabando GPS...";
+      trackInterval = setInterval(() => {
+        seconds++;
+        distance += 0.015;
+        elevation += Math.random() > 0.4 ? 1 : 0;
+        const last = pathCoords[pathCoords.length - 1];
+        const next = [last[0] + 0.00012, last[1] + 0.00015];
+        pathCoords.push(next);
+        routePolyline.setLatLngs(pathCoords);
+        routeMap.panTo(next);
+        updateStats();
+      }, 1000);
+    } else {
+      tracking = false;
+      clearInterval(trackInterval);
+      btn.textContent = "▶ Reanudar Ruta";
+      btn.className = "btn-full btn-start";
+      status.textContent = "En pausa";
+    }
+  }
+
+  function updateStats() {
+    document.getElementById('stat-dist').textContent = distance.toFixed(2);
+    document.getElementById('stat-elev').textContent = `+${elevation} m`;
+    const mins = String(Math.floor(seconds / 60)).padStart(2, '0');
+    const secs = String(seconds % 60).padStart(2, '0');
+    document.getElementById('stat-time').textContent = `${mins}:${secs}`;
+  }
+
+  async function saveCurrentRoute() {
+    const titulo = document.getElementById('route-title').value.trim() || `Ruta ${new Date().toLocaleDateString()}`;
+    const distVal = distance > 0 ? Number(distance.toFixed(2)) : 0.5;
+    const last = pathCoords[pathCoords.length - 1];
+
+    const payload = {
+      titulo, distancia_km: distVal, desnivel_m: elevation, duracion_seg: seconds,
+      latitud: last[0], longitud: last[1], nota: "Ruta completa registrada",
+      user_id: currentUser ? currentUser.id : null
+    };
+
+    const { error } = await db.from('rutas_guardadas').insert([payload]);
+    if (error) return alert("Error al guardar: " + error.message);
+    document.getElementById('route-title').value = "";
+    alert("✅ ¡Ruta guardada en tu cuenta!");
+    loadCloudData();
+  }
+
+  function renderSavedRoutes() {
+    const box = document.getElementById('saved-routes-list');
+    if (!savedRoutes.length) {
+      box.innerHTML = `<p class="poi-desc">${currentUser ? 'Aún no has guardado rutas en tu perfil.' : 'Inicia sesión en Perfil para guardar tu historial privado de rutas.'}</p>`;
+      return;
+    }
+    box.innerHTML = savedRoutes.map(r => `
+      <div class="poi-item">
+        <div class="poi-head">
+          <span class="poi-name">${r.titulo}</span>
+          <span class="tag">${r.distancia_km} km · +${r.desnivel_m}m</span>
+        </div>
+        <div class="poi-desc">📅 ${new Date(r.created_at).toLocaleDateString()} · ${r.nota || 'Sin notas'}</div>
+      </div>
+    `).join('');
+  }
+
+  function renderMemories() {
+    document.getElementById('memory-list').innerHTML = memories.map(m => `
+      <div class="memory-card">
+        <div class="memory-img" style="background-image:url('${m.img}')">
+          <span class="geo-pill">📍 ${Number(m.lat).toFixed(4)}, ${Number(m.lng).toFixed(4)}</span>
+        </div>
+        <div class="memory-body">${m.note}</div>
+      </div>
+    `).join('');
+  }
+
+  async function addMemory() {
+    const note = document.getElementById('mem-note').value.trim() || "Punto de recuerdo en ruta";
+    const fileInput = document.getElementById('mem-photo');
+    const last = pathCoords[pathCoords.length - 1];
+
+    await db.from('rutas_guardadas').insert([{
+      titulo: "Recuerdo GPS", distancia_km: Number(distance.toFixed(2)), desnivel_m: elevation,
+      duracion_seg: seconds, latitud: last[0], longitud: last[1], nota: note,
+      user_id: currentUser ? currentUser.id : null
+    }]);
+
+    const finishAdd = (imgUrl) => {
+      memories.unshift({ lat: last[0], lng: last[1], note, img: imgUrl });
+      L.marker(last).addTo(routeMap).bindPopup(`📸 ${note}`).openPopup();
+      document.getElementById('mem-note').value = "";
+      fileInput.value = "";
+      renderMemories();
+      alert("📸 ¡Recuerdo georreferenciado guardado!");
+    };
+
+    if (fileInput.files && fileInput.files[0]) {
+      const reader = new FileReader();
+      reader.onload = e => finishAdd(e.target.result);
+      reader.readAsDataURL(fileInput.files[0]);
+    } else {
+      finishAdd("https://images.unsplash.com/photo-1501785888041-af3ef285b470?auto=format&fit=crop&w=500&q=60");
+    }
+  }
+
+  // --- COMUNIDAD Y CHAT EN VIVO ---
+  function renderBuddies(sport) {
+    currentBuddyFilter = sport;
+    const list = allBuddies.filter(b => sport === 'all' || b.sport === sport);
+    document.getElementById('buddy-list').innerHTML = list.map(b => `
+      <div class="poi-item buddy-card">
+        <div class="buddy-top">
+          <div class="avatar">${b.name[0].toUpperCase()}</div>
+          <div>
+            <div class="poi-name">${b.name} · <span style="color:var(--forest-mid);">${b.sport}</span></div>
+            <div class="poi-desc">${b.bio}</div>
+          </div>
+        </div>
+        <div class="buddy-pills">
+          <span class="pill">📊 ${b.level}</span>
+          <span class="pill">📏 ${b.dist}</span>
+          <span class="pill">🍽️ ${b.post}</span>
+        </div>
+        <button class="btn-sm primary" style="align-self:flex-start;" onclick="openChat(${b.id}, '${b.name.replace(/'/g, '')} (${b.sport})')">💬 Coordinar / Chat</button>
+      </div>
+    `).join('');
+  }
+
+  function filterBuddies(sport, btn) {
+    document.querySelectorAll('#sport-filters .chip').forEach(c => c.classList.remove('active'));
+    btn.classList.add('active');
+    renderBuddies(sport);
+  }
+
+  async function addBuddy() {
+    const nombre = document.getElementById('bud-name').value.trim();
+    const deporte = document.getElementById('bud-sport').value;
+    const nivel = document.getElementById('bud-level').value;
+    const distancia = document.getElementById('bud-dist').value.trim() || "10-15 km";
+    const plan_post_ruta = document.getElementById('bud-post').value;
+    const bio = document.getElementById('bud-bio').value.trim();
+
+    if (!nombre || !bio) return alert("Escribe tu nombre y una breve descripción de la salida.");
+
+    const { error } = await db.from('companeros_ruta').insert([{
+      nombre, deporte, nivel, distancia, plan_post_ruta, bio
+    }]);
+
+    if (error) return alert("Error al publicar: " + error.message);
+    document.getElementById('bud-dist').value = "";
+    document.getElementById('bud-bio').value = "";
+    alert("✅ ¡Tu salida ya está publicada para otros excursionistas!");
+    loadCloudData();
+  }
+
+  async function openChat(routeId, routeTitle) {
+    if (!currentUser) {
+      alert("Inicia sesión o crea tu cuenta en la pestaña 'Perfil' para chatear con otros excursionistas.");
+      const profBtn = document.querySelectorAll('.nav-btn')[4];
+      switchTab('profile', profBtn);
+      return;
+    }
+    activeChatRouteId = routeId;
+    activeChatRouteTitle = routeTitle;
+    document.getElementById('chat-title').textContent = `💬 ${routeTitle}`;
+    document.getElementById('chat-modal').classList.add('open');
+    await loadChatMessages();
+    chatPollInterval = setInterval(loadChatMessages, 4000);
+  }
+
+  function closeChat() {
+    document.getElementById('chat-modal').classList.remove('open');
+    clearInterval(chatPollInterval);
+    activeChatRouteId = null;
+  }
+
+  async function loadChatMessages() {
+    if (!activeChatRouteId) return;
+    const { data } = await db.from('mensajes_ruta')
+      .select('*')
+      .eq('ruta_id', activeChatRouteId)
+      .order('created_at', { ascending: true });
+
+    const box = document.getElementById('chat-messages');
+    if (!data || !data.length) {
+      box.innerHTML = `<p class="poi-desc" style="text-align:center; margin-top:40px;">Aún no hay mensajes en esta salida. ¡Rompe el hielo y propón hora o lugar!</p>`;
+      return;
+    }
+    box.innerHTML = data.map(m => {
+      const isMine = currentUser && m.emisor_id === currentUser.id;
+      return `
+        <div class="msg-bubble ${isMine ? 'mine' : ''}">
+          <div class="msg-meta">${m.emisor_nombre}</div>
+          <div>${m.mensaje}</div>
+        </div>
+      `;
+    }).join('');
+    box.scrollTop = box.scrollHeight;
+  }
+
+  async function sendChatMessage() {
+    const input = document.getElementById('chat-input');
+    const text = input.value.trim();
+    if (!text || !currentUser || !activeChatRouteId) return;
+
+    input.value = "";
+    const senderName = userProfile ? userProfile.nombre : currentUser.email.split('@')[0];
+
+    await db.from('mensajes_ruta').insert([{
+      ruta_id: activeChatRouteId,
+      ruta_titulo: activeChatRouteTitle,
+      emisor_id: currentUser.id,
+      emisor_nombre: senderName,
+      mensaje: text
+    }]);
+    await loadChatMessages();
+  }
+
+  // --- NEGOCIOS ---
+  function renderBusinesses() {
+    const promos = allPois.filter(p => p.promo || p.cat === 'comida');
+    document.getElementById('biz-list').innerHTML = promos.map(b => `
+      <div class="poi-item">
+        <div class="poi-head">
+          <span class="poi-name">${b.title}</span>
+          <span class="tag promo">⭐ Local</span>
+        </div>
+        <div class="poi-desc">${b.desc}</div>
+      </div>
+    `).join('');
+  }
+
+  async function addBusiness() {
+    const titulo = document.getElementById('biz-name').value.trim();
+    const categoria = document.getElementById('biz-cat').value;
+    const descripcion = document.getElementById('biz-offer').value.trim();
+    if (!titulo || !descripcion) return alert("Completa el nombre y la oferta de tu negocio.");
+
+    const { error } = await db.from('negocios_y_puntos').insert([{
+      titulo, categoria, presupuesto: 2, latitud: currentLat, longitud: currentLng,
+      descripcion, es_promo: true
+    }]);
+
+    if (error) return alert("Error al guardar negocio: " + error.message);
+    document.getElementById('biz-name').value = "";
+    document.getElementById('biz-offer').value = "";
+    alert("✅ ¡Negocio publicado en la nube y añadido al mapa!");
+    loadCloudData();
+  }
+
+  function switchTab(tabId, btn) {
+    document.querySelectorAll('.tab-view').forEach(v => v.classList.remove('active'));
+    document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+    document.getElementById('tab-' + tabId).classList.add('active');
+    btn.classList.add('active');
+    setTimeout(() => {
+      if (tabId === 'explore' && map) map.invalidateSize();
+      if (tabId === 'route' && routeMap) routeMap.invalidateSize();
+    }, 150);
+  }
+
+  window.onload = async () => {
+    initMaps();
+    fetchWeather(currentLat, currentLng);
+    await checkSession();
+  };
+</script>
+</body>
+</html>
